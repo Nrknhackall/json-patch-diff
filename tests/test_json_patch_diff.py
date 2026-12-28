@@ -1,6 +1,11 @@
+import io
+import json
+import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 
-from json_patch_diff import create_patch
+from json_patch_diff import create_patch, main
 
 
 class DiffTests(unittest.TestCase):
@@ -37,6 +42,41 @@ class DiffTests(unittest.TestCase):
 
     def test_no_change_is_empty_patch(self):
         self.assertEqual(create_patch({"a": [1, {"b": False}]}, {"a": [1, {"b": False}]}), [])
+
+    def test_cli_rejects_duplicate_keys_in_either_input(self):
+        for duplicate_side in ("before", "after"):
+            with self.subTest(duplicate_side=duplicate_side), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                before = root / "before.json"
+                after = root / "after.json"
+                output = root / "patch.json"
+                before.write_text(
+                    '{"nested":{"x":1,"x":2}}' if duplicate_side == "before" else "{}",
+                    encoding="utf-8",
+                )
+                after.write_text(
+                    '{"nested":{"x":1,"x":2}}' if duplicate_side == "after" else "{}",
+                    encoding="utf-8",
+                )
+                stderr = io.StringIO()
+                with redirect_stderr(stderr):
+                    self.assertEqual(main([str(before), str(after), str(output)]), 2)
+                self.assertIn("duplicate key", stderr.getvalue())
+                self.assertFalse(output.exists())
+
+    def test_cli_writes_valid_patch(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            before = root / "before.json"
+            after = root / "after.json"
+            before.write_text('{"x":1}', encoding="utf-8")
+            after.write_text('{"x":2}', encoding="utf-8")
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(main([str(before), str(after), "-"]), 0)
+            self.assertEqual(json.loads(stdout.getvalue()), [
+                {"op": "replace", "path": "/x", "value": 2}
+            ])
 
     def test_deterministic_key_order(self):
         self.assertEqual(create_patch({}, {"z": 1, "a": 2}), [
