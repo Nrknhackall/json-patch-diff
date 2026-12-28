@@ -31,6 +31,15 @@ def _escape(token: str) -> str:
     return token.replace("~", "~0").replace("/", "~1")
 
 
+def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("JSON object contains a duplicate key")
+        result[key] = value
+    return result
+
+
 def create_patch(before: Any, after: Any) -> list[dict[str, Any]]:
     """Return add/remove/replace operations. Arrays are replaced as a whole."""
     operations: list[dict[str, Any]] = []
@@ -64,8 +73,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.output != "-" and Path(args.output).resolve() in (args.before.resolve(), args.after.resolve()):
             raise ValueError("output must not overwrite either input file")
-        before = json.loads(args.before.read_text(encoding="utf-8-sig"))
-        after = json.loads(args.after.read_text(encoding="utf-8-sig"))
+        before = json.loads(
+            args.before.read_text(encoding="utf-8-sig"),
+            object_pairs_hook=_object_without_duplicate_keys,
+        )
+        after = json.loads(
+            args.after.read_text(encoding="utf-8-sig"),
+            object_pairs_hook=_object_without_duplicate_keys,
+        )
         result = create_patch(before, after)
         rendered = json.dumps(result, ensure_ascii=True, indent=2) + "\n"
         if args.output == "-":

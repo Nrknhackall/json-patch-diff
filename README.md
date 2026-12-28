@@ -14,7 +14,7 @@ py json_patch_diff.py before.json after.json patch.json
 py json_patch_diff.py before.json after.json -
 ```
 
-The operation list transforms the first document into the second under RFC 6902 semantics. Input files are never overwritten. Invalid JSON returns exit code `2`.
+The operation list transforms the first document into the second under RFC 6902 semantics. Input files are never overwritten. Invalid JSON, including objects with duplicate keys, returns exit code `2`.
 
 ## Tests
 
